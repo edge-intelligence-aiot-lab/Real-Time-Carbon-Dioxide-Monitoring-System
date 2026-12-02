@@ -104,6 +104,9 @@ def receive_reading():
         if not valid:
             return jsonify(error=f"{field} must be finite and within its valid range ({minimum} to {maximum if maximum is not None else 'no upper limit'})."), 400
 
+    # The existing inlet firmware posts here; keep its URL working.
+    if payload.get("outlet_co2_ppm") is None:
+        return accept_device_sample("inlet", payload)
     return jsonify(save_reading(payload)), 201
 
 
@@ -121,34 +124,52 @@ def save_reading(payload):
     return format_reading(reading)
 
 
+def accept_device_sample(side, sample):
+    # This local server uses one process. Never pair a sample older than 15 seconds.
+    with device_readings_lock:
+        now = monotonic()
+        for name, (received_at, _) in tuple(pending_device_readings.items()):
+            if now - received_at > PAIR_WINDOW_SECONDS:
+                del pending_device_readings[name]
+        pending_device_readings[side] = (now, dict(sample))
+        inlet = pending_device_readings.get("inlet")
+        outlet = pending_device_readings.get("outlet")
+        if inlet is None:
+            return jsonify(status="waiting_for_inlet"), 202
+        combined = dict(inlet[1])
+        if outlet is not None:
+            combined.update(outlet[1])
+        reading = save_reading(combined)
+        reading["inlet_age_seconds"] = now - inlet[0]
+    return jsonify(reading), 201
+
+
 @app.post("/api/device-readings")
 def receive_device_reading():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict) or payload.get("side") not in ("inlet", "outlet"):
         return jsonify(error="Send a side of inlet or outlet and a co2_ppm value."), 400
-
-    co2_ppm = payload.get("co2_ppm")
-    if isinstance(co2_ppm, bool) or not isinstance(co2_ppm, (int, float)):
-        return jsonify(error="co2_ppm must be a number."), 400
-    try:
-        valid = math.isfinite(co2_ppm) and co2_ppm >= 0
-    except OverflowError:
-        valid = False
-    if not valid:
-        return jsonify(error="co2_ppm must be finite and nonnegative."), 400
-
-    with device_readings_lock:
-        now = monotonic()
-        pending_device_readings[payload["side"]] = (now, co2_ppm)
-        for side, (received_at, _) in tuple(pending_device_readings.items()):
-            if now - received_at > PAIR_WINDOW_SECONDS:
-                del pending_device_readings[side]
-        if len(pending_device_readings) < 2:
-            return jsonify(status="waiting_for_other_side"), 202
-
-        reading = save_reading({
-            "co2_ppm": pending_device_readings["inlet"][1],
-            "outlet_co2_ppm": pending_device_readings["outlet"][1],
-        })
-        pending_device_readings.clear()
-    return jsonify(reading), 201
+    side = payload["side"]
+    sample = {}
+    # Device CO2 is named co2_ppm on the wire for either side.
+    fields = {"co2_ppm": "co2_ppm" if side == "inlet" else "outlet_co2_ppm"}
+    for suffix in ("temperature_c", "humidity_rh", "particulate_ug_m3"):
+        name = f"{side}_{suffix}"
+        fields[name] = name
+    if side == "inlet":
+        fields["mass_g"] = "mass_g"
+    for source, target in fields.items():
+        value = payload.get(source)
+        if source != "co2_ppm" and value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return jsonify(error=f"{source} must be a number."), 400
+        minimum, maximum = READING_LIMITS[target]
+        try:
+            valid = math.isfinite(value) and value >= minimum and (maximum is None or value <= maximum)
+        except OverflowError:
+            valid = False
+        if not valid:
+            return jsonify(error=f"{source} is outside its valid range."), 400
+        sample[target] = value
+    return accept_device_sample(side, sample)

@@ -69,6 +69,11 @@
     dl { margin: 0; }
     .trend { margin-top: 14px; }
     .plot { height: clamp(190px, 32vh, 330px); margin: 12px 16px; }
+    .chart-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 16px 0; }
+    .chart-controls button { padding: 8px 12px; border: 1px solid #146982; border-radius: 6px; background: #146982; color: white; cursor: pointer; }
+    .chart-controls button:disabled { opacity: .6; cursor: default; }
+    .chart-controls input { flex: 1; min-width: 130px; accent-color: #146982; }
+    #chart-window { margin: 8px 16px; font-size: .85rem; }
     #chart-status { margin: 0 16px 12px; }
     #chart-status:empty { display: none; }
     @media (max-width: 700px) {
@@ -131,6 +136,12 @@
 
     <section class="panel trend">
       <h2>Historical Trend Chart</h2>
+      <div class="chart-controls">
+        <label for="chart-history">Earlier readings</label>
+        <input id="chart-history" type="range" min="0" max="0" value="0" step="1000" disabled aria-label="Choose the end of the five-minute chart window">
+        <button id="chart-live" type="button" disabled>Return to live</button>
+      </div>
+      <p id="chart-window" aria-live="polite">Live · Latest 5 minutes</p>
       <div class="plot">
         <canvas id="co2-chart" aria-label="Inlet and outlet CO₂ trends" role="img"></canvas>
       </div>
@@ -199,42 +210,107 @@
     }
 
     let co2Chart;
+    let chartReadings = [];
+    let followLive = true;
+    let historyEnd = null;
+    const windowMs = 5 * 60 * 1000;
+    const historySlider = document.getElementById("chart-history");
+    const liveButton = document.getElementById("chart-live");
+    const chartStatus = document.getElementById("chart-status");
+
+    function renderChart() {
+      if (!chartReadings.length) {
+        if (co2Chart) {
+          co2Chart.data.datasets.forEach(dataset => { dataset.data = []; });
+          co2Chart.update("none");
+        }
+        historySlider.disabled = true;
+        liveButton.disabled = true;
+        document.getElementById("chart-window").textContent = "No saved readings yet";
+        return;
+      }
+      const first = chartReadings[0].timestamp;
+      const last = chartReadings[chartReadings.length - 1].timestamp;
+      const earliestEnd = Math.min(first + windowMs, last);
+      const end = followLive ? last : Math.max(earliestEnd, Math.min(historyEnd, last));
+      historyEnd = end;
+      const start = end - windowMs;
+      historySlider.min = earliestEnd;
+      historySlider.max = last;
+      historySlider.value = end;
+      historySlider.disabled = earliestEnd === last;
+      historySlider.setAttribute("aria-valuetext", new Date(end).toLocaleString());
+      liveButton.disabled = followLive;
+      document.getElementById("chart-window").textContent =
+        `${followLive ? "Live" : "History"} · ${new Date(start).toLocaleString()} – ${new Date(end).toLocaleString()} · 5-minute window · Browse latest 1,000 saved readings`;
+      const visible = chartReadings.filter(reading => reading.timestamp >= start && reading.timestamp <= end);
+      const datasets = [{
+        label: "Inlet CO₂ (ppm)",
+        data: visible.map(reading => ({ x: reading.timestamp, y: reading.co2_ppm })),
+        borderColor: "#2878ef", backgroundColor: "#2878ef",
+        tension: 0, pointRadius: 2, spanGaps: false
+      }, {
+        label: "Outlet CO₂ (ppm)",
+        data: visible.map(reading => ({ x: reading.timestamp, y: reading.outlet_co2_ppm ?? null })),
+        borderColor: "#a855f7", backgroundColor: "#a855f7",
+        tension: 0, pointRadius: 2, spanGaps: false
+      }];
+      if (!co2Chart) {
+        co2Chart = new Chart(document.getElementById("co2-chart"), {
+          type: "line", data: { datasets },
+          options: {
+            responsive: true, maintainAspectRatio: false, animation: false,
+            scales: {
+              x: {
+                type: "linear", min: start, max: end,
+                ticks: { maxTicksLimit: 6, maxRotation: 0,
+                  callback: value => new Date(value).toLocaleTimeString() }
+              },
+              y: { title: { display: true, text: "CO₂ (ppm)" } }
+            },
+            plugins: { tooltip: { callbacks: {
+              title: items => items.length ? new Date(items[0].parsed.x).toLocaleString() : ""
+            } } }
+          }
+        });
+      } else {
+        co2Chart.data.datasets = datasets;
+        co2Chart.options.scales.x.min = start;
+        co2Chart.options.scales.x.max = end;
+        co2Chart.update("none");
+      }
+    }
+
+    historySlider.addEventListener("input", () => {
+      followLive = false;
+      historyEnd = Number(historySlider.value);
+      renderChart();
+    });
+    liveButton.addEventListener("click", () => {
+      followLive = true;
+      renderChart();
+    });
 
     async function loadChart() {
+      let readings;
       try {
-        const readings = await getReadings("/api/readings");
-        if (co2Chart) {
-          co2Chart.data.labels = readings.map(reading => new Date(reading.time).toLocaleTimeString());
-          co2Chart.data.datasets[0].data = readings.map(reading => reading.co2_ppm);
-          co2Chart.data.datasets[1].data = readings.map(reading => reading.outlet_co2_ppm ?? null);
-          co2Chart.update("none");
-          document.getElementById("chart-status").textContent = "";
-          return;
-        }
-        co2Chart = new Chart(document.getElementById("co2-chart"), {
-          type: "line",
-          data: {
-            labels: readings.map(reading => new Date(reading.time).toLocaleTimeString()),
-            datasets: [{
-              label: "Inlet CO₂ (ppm)",
-              data: readings.map(reading => reading.co2_ppm),
-              borderColor: "#2878ef",
-              backgroundColor: "#2878ef",
-              tension: 0.2
-            }, {
-              label: "Outlet CO₂ (ppm)",
-              data: readings.map(reading => reading.outlet_co2_ppm ?? null),
-              borderColor: "#a855f7",
-              backgroundColor: "#a855f7",
-              tension: 0.2,
-              spanGaps: false
-            }]
-          },
-          options: { responsive: true, maintainAspectRatio: false }
-        });
-        document.getElementById("chart-status").textContent = "";
+        readings = await getReadings("/api/readings");
+        if (!Array.isArray(readings)) throw new Error("Invalid history");
       } catch {
-        document.getElementById("chart-status").textContent = "Could not load the CO₂ chart.";
+        chartStatus.textContent = co2Chart
+          ? "Chart refresh unavailable. Showing previously loaded readings; retrying automatically."
+          : "Could not fetch chart readings. Retrying automatically.";
+        return;
+      }
+      try {
+        chartReadings = readings.map(reading => ({ ...reading, timestamp: Date.parse(reading.time) }))
+          .filter(reading => Number.isFinite(reading.timestamp))
+          .sort((a, b) => a.timestamp - b.timestamp);
+        renderChart();
+        chartStatus.textContent = "";
+      } catch (error) {
+        console.error("CO₂ chart rendering failed", error);
+        chartStatus.textContent = "Chart display unavailable. Refresh the page; if this continues, check that the chart library loaded.";
       }
     }
 
