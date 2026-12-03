@@ -1,0 +1,15 @@
+[Unit]
+Description=CO2 read-only public gateway
+Wants=network-online.target
+After=network-online.target co2-monitor.service
+
+[Service]
+User=co2monitoring
+WorkingDirectory=/home/co2monitoring/Real-Time-Carbon-Dioxide-Monitoring-System
+ExecStart=/home/co2monitoring/Real-Time-Carbon-Dioxide-Monitoring-System/.venv/bin/gunicorn --workers 1 --worker-class gthread --threads 4 --bind 127.0.0.1:5001 --access-logfile - --error-logfile - 'public_access:create_gateway()'
+Restart=always
+RestartSec=5
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

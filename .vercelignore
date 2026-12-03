@@ -1,0 +1,9 @@
+firmware/
+tests/
+deploy/
+docs/
+.venv/
+.env
+.env.*
+__pycache__/
+*.log

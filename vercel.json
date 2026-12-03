@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "flask",
+  "env": {
+    "PUBLIC_DASHBOARD_ONLY": "1"
+  },
+  "functions": {
+    "app.py": {
+      "excludeFiles": "{firmware/**,tests/**,deploy/**,docs/**,.env,.env.*,*.log}"
+    }
+  }
+}

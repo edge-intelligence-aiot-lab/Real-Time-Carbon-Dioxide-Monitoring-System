@@ -1,0 +1,15 @@
+[Unit]
+Description=CO2 monitoring backend
+Wants=network-online.target
+After=network-online.target mariadb.service
+
+[Service]
+User=co2monitoring
+WorkingDirectory=/home/co2monitoring/Real-Time-Carbon-Dioxide-Monitoring-System
+ExecStart=/home/co2monitoring/Real-Time-Carbon-Dioxide-Monitoring-System/.venv/bin/gunicorn --workers 1 --worker-class gthread --threads 4 --bind 0.0.0.0:5000 --access-logfile - --error-logfile - app:app
+Restart=always
+RestartSec=5
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

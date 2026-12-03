@@ -13,6 +13,25 @@ from flask import Flask, jsonify, render_template, request
 
 load_dotenv(Path(__file__).with_name(".env"))
 app = Flask(__name__)
+# Vercel is ALWAYS read-only, even if a setting is accidentally omitted.
+app.config["PUBLIC_DASHBOARD_ONLY"] = (
+    os.getenv("VERCEL") == "1" or os.getenv("PUBLIC_DASHBOARD_ONLY") == "1"
+)
+
+
+@app.before_request
+def public_access_boundary():
+    if app.config["PUBLIC_DASHBOARD_ONLY"]:
+        from public_access import public_dashboard_response
+        return public_dashboard_response()
+
+
+@app.after_request
+def prevent_public_data_caching(response):
+    if app.config["PUBLIC_DASHBOARD_ONLY"]:
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
 
 # Units are included in the field names. Only inlet CO2 is required.
 READING_LIMITS = {
