@@ -112,7 +112,11 @@
       <section class="panel weight">
         <h2>Weight Sensor</h2>
         <dl class="tiles">
-          {{ tile('Mass', 'g', value_id='mass') }}
+          <div class="tile">
+            <dt>Mass (estimated)</dt>
+            <dd><span id="mass">—</span> g</dd>
+            <small class="reduction-note">Temporary reference; recalibration pending</small>
+          </div>
           <div class="tile" id="reduction-card" data-state="unknown">
             <dt>CO₂ Reduction</dt>
             <dd aria-live="polite">

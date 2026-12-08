@@ -91,6 +91,7 @@ static void update_inlet_display(const response_buffer_t *buffer)
     sample.has_co2 = json_number(root, "co2_ppm", &sample.co2);
     sample.has_temperature = json_number(root, "inlet_temperature_c", &sample.temperature);
     sample.has_humidity = json_number(root, "inlet_humidity_rh", &sample.humidity);
+    sample.has_mass = json_number(root, "mass_g", &sample.mass);
     sample.has_pm25 = json_number(root, "inlet_particulate_ug_m3", &sample.pm25);
     float age = 0;
     if (json_number(root, "inlet_age_seconds", &age) && age >= 0 && age <= 15) {

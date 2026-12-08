@@ -4,6 +4,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+QueueHandle_t hx711_samples;
 QueueHandle_t scd41_samples;
 QueueHandle_t pms5003_samples;
 
@@ -14,6 +15,8 @@ void hx711_task(void *argument);
 
 void app_main(void)
 {
+    hx711_samples = xQueueCreate(1, sizeof(hx711_sample_t));
+    ESP_ERROR_CHECK(hx711_samples ? ESP_OK : ESP_ERR_NO_MEM);
     scd41_samples = xQueueCreate(1, sizeof(scd41_sample_t));
     pms5003_samples = xQueueCreate(1, sizeof(pms5003_sample_t));
     ESP_ERROR_CHECK(scd41_samples && pms5003_samples ? ESP_OK : ESP_ERR_NO_MEM);

@@ -64,6 +64,14 @@ class PublicBoundaryTests(unittest.TestCase):
             with self.assertRaises(ValueError): fetch_readings(base,"/api/readings")
         self.assertIsNone(NoRedirects().redirect_request(None,None,302,"",{},"https://other.example"))
 
+    def test_mass_survives_pairing_and_outlet_response(self):
+        with patch.dict(backend.app.config, PUBLIC_DASHBOARD_ONLY=False), patch.object(backend, "save_reading", side_effect=lambda x:dict(x)):
+            backend.pending_device_readings.clear()
+            self.assertEqual(self.client.post("/api/readings", json={"co2_ppm":900,"mass_g":8.33}).status_code, 201)
+            r=self.client.post("/api/device-readings", json={"side":"outlet","co2_ppm":800})
+            self.assertEqual(r.status_code, 201)
+            self.assertEqual(r.json["mass_g"], 8.33)
+
     def test_local_sensor_uploads_still_work(self):
         with patch.dict(backend.app.config,PUBLIC_DASHBOARD_ONLY=False), patch.object(backend,"save_reading", side_effect=lambda x:dict(x)):
             backend.pending_device_readings.clear()

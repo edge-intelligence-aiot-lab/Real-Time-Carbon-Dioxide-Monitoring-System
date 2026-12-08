@@ -50,17 +50,19 @@ static void start_wifi(void)
     ESP_ERROR_CHECK(esp_wifi_start());
 }
 
-static bool send_reading(const scd41_sample_t *scd, const pms5003_sample_t *pm)
+static bool send_reading(const scd41_sample_t *scd, const pms5003_sample_t *pm, const hx711_sample_t *weight)
 {
-    char payload[256];
+    char payload[320];
+    char mass[64] = "";
+    if (weight != NULL) snprintf(mass, sizeof(mass), ",\"mass_g\":%.3f", weight->mass_g);
     char particulate[64] = "";
     if (pm != NULL) {
         snprintf(particulate, sizeof(particulate), ",\"inlet_particulate_ug_m3\":%u",
                  (unsigned)pm->pm25_ug_m3);
     }
     int length = snprintf(payload, sizeof(payload),
-        "{\"co2_ppm\":%u,\"inlet_temperature_c\":%.3f,\"inlet_humidity_rh\":%.3f%s}",
-        (unsigned)scd->co2_ppm, scd->temperature_c, scd->humidity_rh, particulate);
+        "{\"co2_ppm\":%u,\"inlet_temperature_c\":%.3f,\"inlet_humidity_rh\":%.3f%s%s}",
+        (unsigned)scd->co2_ppm, scd->temperature_c, scd->humidity_rh, particulate, mass);
     if (length < 0 || length >= sizeof(payload)) {
         ESP_LOGE(TAG, "Sensor payload exceeds buffer");
         return false;
@@ -128,6 +130,7 @@ void network_task(void *argument)
                                                pdMS_TO_TICKS(5000));
         scd41_sample_t scd;
         pms5003_sample_t pm;
+        hx711_sample_t weight;
         TickType_t now = xTaskGetTickCount();
         if ((bits & WIFI_READY) && xQueuePeek(scd41_samples, &scd, 0) == pdTRUE &&
             now - scd.received_at <= pdMS_TO_TICKS(15000) &&
@@ -135,7 +138,9 @@ void network_task(void *argument)
             bool pm_ready = xQueuePeek(pms5003_samples, &pm, 0) == pdTRUE &&
                 now - pm.received_at <= pdMS_TO_TICKS(10000) &&
                 now - started_at >= pdMS_TO_TICKS(30000);
-            if (send_reading(&scd, pm_ready ? &pm : NULL)) {
+            bool weight_ready = xQueuePeek(hx711_samples, &weight, 0) == pdTRUE &&
+                now - weight.received_at <= pdMS_TO_TICKS(5000);
+            if (send_reading(&scd, pm_ready ? &pm : NULL, weight_ready ? &weight : NULL)) {
                 last_sent = scd.received_at;
                 sent_before = true;
             }

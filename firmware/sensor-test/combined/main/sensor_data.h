@@ -17,3 +17,10 @@ typedef struct {
 
 extern QueueHandle_t scd41_samples;
 extern QueueHandle_t pms5003_samples;
+
+// Only the inlet project produces mass samples.
+typedef struct {
+    float mass_g;
+    TickType_t received_at;
+} hx711_sample_t;
+extern QueueHandle_t hx711_samples;

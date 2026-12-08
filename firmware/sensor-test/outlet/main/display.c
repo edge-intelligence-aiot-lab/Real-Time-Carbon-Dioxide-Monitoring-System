@@ -56,6 +56,10 @@ static void read_register(uint8_t address)
 
 static void rectangle(int x, int y, int width, int height, uint16_t color)
 {
+    // Rotate all drawing 180 degrees for the fixed enclosure mounting.
+    // Keep the verified controller orientation and 320x240 address window.
+    x = 320 - x - width;
+    y = 240 - y - height;
     uint8_t columns[] = {x >> 8, x & 255, (x + width - 1) >> 8, (x + width - 1) & 255};
     uint8_t rows[] = {y >> 8, y & 255, (y + height - 1) >> 8, (y + height - 1) & 255};
     command(0x2a, columns, sizeof(columns));
@@ -202,9 +206,9 @@ void display_task(void *argument)
     draw_text(10, 10, "CO2 SENSOR READINGS");
     draw_text(92, 40, "INLET");
     draw_text(210, 40, "OUTLET");
-    const char *labels[] = {"CO2 PPM", "TEMP C", "HUM %RH", "PM2.5"};
+    const char *labels[] = {"CO2 PPM", "TEMP C", "HUM %RH", "PM2.5 UG/M3"};
     for (int row = 0; row < 4; row++) draw_text_scaled(8, 78 + row * 32, labels[row], 1);
-    draw_text_scaled(10, 208, "PM2.5 UNIT UG/M3", 1);
+    char previous_mass[48] = "";
     char previous[2][4][24] = {0};
     char previous_status[48] = "";
     TickType_t started = xTaskGetTickCount();
@@ -238,6 +242,13 @@ void display_task(void *argument)
         for (int side = 0; side < 2; side++)
             for (int row = 0; row < 4; row++)
                 update_cell(side == 0 ? 92 : 210, 76 + row * 32, rows[side][row], previous[side][row]);
+        char mass_label[48] = "EST MASS -- G";
+        if (inlet_ready && inlet.has_mass) snprintf(mass_label, sizeof(mass_label), "EST MASS %.1f G", inlet.mass);
+        if (strcmp(mass_label, previous_mass) != 0) {
+            rectangle(8, 208, 304, 10, 0x1084);
+            draw_text_scaled(10, 208, mass_label, 1);
+            strcpy(previous_mass, mass_label);
+        }
         const char *status = inlet_ready ? "INLET LIVE / OUTLET LOCAL" : "INLET WAITING / OUTLET LOCAL";
         if (strcmp(status, previous_status) != 0) {
             rectangle(8, 225, 304, 10, 0x1084);

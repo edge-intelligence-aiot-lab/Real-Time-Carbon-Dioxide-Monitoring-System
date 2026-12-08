@@ -10,4 +10,20 @@ config CO2_SERVER_URL
     default ""
     help
         Enter http://<computer-LAN-IP>:5000/api/readings
+config CO2_HX711_CALIBRATED
+    bool "Enable load-cell mass conversion and uploads"
+    default n
+    help
+        Enable only after entering an offset and factor. A temporary factor
+        is for demonstration only; validate with reference masses before research use.
+config CO2_HX711_ZERO_COUNTS
+    int "Load-cell unloaded offset (raw counts)"
+    range -8388608 8388607
+    default 0
+config CO2_HX711_COUNTS_PER_GRAM
+    string "Load-cell calibration factor (signed counts per gram)"
+    default "0"
+    help
+        (Loaded mean counts - unloaded mean counts) / reference mass in grams.
+        A negative factor is valid if loading lowers the raw reading.
 endmenu

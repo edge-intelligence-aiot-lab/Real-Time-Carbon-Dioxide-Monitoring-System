@@ -1,0 +1,40 @@
+Mounted HX711 / 1 kg load cell - calibration pending
+
+Inlet wiring: HX711 VCC=3V3, GND=GND, DT=GPIO32, SCK=GPIO33.
+Current firmware defaults to raw-count mode. It reports the mean, minimum,
+maximum and span of 20 valid samples. No calibrated mass is uploaded until
+the opt-in calibration setting is enabled with a valid signed counts/g factor.
+
+A 1 kg reference weight is not required. Use a suitable smaller known mass
+such as 100 g or 200 g, independently weighed or from a calibration set.
+Do not exceed the 1 kg physical capacity including the platform and fixtures.
+
+Record several unloaded baseline means with final mounting and fixtures in
+place. Define tare clearly. Add the known reference mass and record repeated
+loaded means after settling; remove/reapply and check baseline return.
+Factor = (loaded mean - unloaded mean) / reference mass in grams.
+A negative factor is valid. The change must clearly exceed baseline variation.
+
+Later, set the offset and factor under Live inlet sensor settings in menuconfig,
+enable calibrated uploads, rebuild and flash. Verify against additional known
+masses and repeated placements before selecting justified display precision.
+The firmware reports negative/over-capacity/invalid mass rather than clamping
+it silently to zero; invalid samples are not uploaded. The decimal places are
+provisional and do not establish milligram accuracy.
+
+The prepared outlet firmware displays received mass in its footer, preserving
+the verified 180-degree mounting rotation. Backend and web mass_g support
+already exist. Both boards need their corresponding new firmware for this path.
+No calibrated mass results have been collected yet.
+
+Temporary demonstration configuration added 8 December 2026 at user request:
+Reference: wrapped Hany chocolate, nominal stated net mass 8.33 g. Actual total
+mass not independently verified. Settled loaded mean 619954.825 counts; later
+removed-load mean 610331.88 counts; configured offset rounded to 610332 counts.
+Provisional factor: 1155.215486 counts/g. Earlier zero shift and different load
+response remain unresolved. This is NOT validated calibration or test accuracy.
+Dashboard and outlet LCD label readings as estimated. No auto-tare is applied
+at startup. Negative/over-range estimates are omitted, so an unloaded platform
+may show no mass until the baseline/tare is corrected. Recalibrate after mounting
+changes and validate multiple reference loads before using weight in results.
+The factor/offset are local ignored sdkconfig values, not portable defaults.
