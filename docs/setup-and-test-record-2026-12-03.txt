@@ -1,0 +1,141 @@
+SETUP, INTEGRATION, AND DEPLOYMENT RECORD
+Project: Real-Time Carbon Dioxide Monitoring System Integrated with a Zeolite-Based Adsorption Bed
+Record date: 3 December 2026 (Asia/Singapore)
+Purpose: Working evidence record for manuscript revision. This is not the final experimental results chapter.
+
+1. IMPLEMENTED CONFIGURATION
+
+Hardware
+- Two ESP32 boards: one for inlet acquisition and one for outlet acquisition/display.
+- Each side uses an SCD41 for CO2, temperature, and relative humidity, plus a PMS5003 for particulate measurements. PM2.5 is the particulate value uploaded/displayed.
+- The inlet includes an HX711/load-cell interface. Raw counts have been observed, but calibration, mounted repeatability testing, conversion to grams, and mass upload/display remain unfinished. Both 1 kg and 5 kg load cells are available; the final installed capacity must be confirmed before revising the methods.
+- A 2.8-inch TFT, labelled 240 x RGB x 320, connects to the outlet ESP32. It displays inlet and outlet CO2, temperature, humidity, and PM2.5. The inlet values arrive through the Pi; outlet values are acquired locally.
+- TFT controller identity has not been conclusively verified. Do not state a controller model as established fact.
+- Server: Raspberry Pi 5 with 8 GB RAM. The Pi will remain outside the planned sensor/electronics enclosure.
+- A microSD card was written and verified with Raspberry Pi Imager. Raspberry Pi OS (64-bit), based on Debian Trixie, was selected. The displayed image release date was 3 December 2026.
+- A phone power adapter labelled 5V/3A and 9V/2A was used. This is not evidence of full electrical power-supply validation.
+
+Software versions observed or installed
+- ESP-IDF: v5.5.6 for firmware builds.
+- Raspberry Pi Imager: v2.0.12 as shown in setup screenshots.
+- Python on the Pi: 3.13.5.
+- Git on the Pi: 2.47.3.
+- MariaDB: 11.8.9 (11.8.9-MariaDB-0+deb13u1 in the server banner).
+- Flask: 3.1.3.
+- Gunicorn: 27.0.1.
+- mysql-connector-python: 26.10.0.
+- python-dotenv: 1.2.4.
+- systemd: used for startup/restart management; version not recorded.
+- Tailscale/Funnel: installed and configured; client version not recorded.
+- Vercel: public Flask dashboard deployment; service platform, not a locally pinned package version.
+- Chart.js: loaded by the dashboard from a CDN; exact deployed version not recorded/pinned.
+- tcpdump: 4.99.5-2 installed for network diagnosis; not a core application dependency.
+
+2. IMPLEMENTED DATA FLOW
+
+Local path:
+Inlet/outlet ESP32 -> local Wi-Fi -> Flask/Gunicorn on Pi -> MariaDB on Pi -> local dashboard.
+
+LCD path:
+Outlet ESP32 acquires its own readings locally. It posts to the Pi and receives fresh inlet fields in the response, then updates the inlet LCD column.
+
+Public path:
+Browser -> Vercel public dashboard -> HTTPS Tailscale Funnel -> token-protected read-only Pi gateway -> local Pi backend -> database.
+
+- The main Pi backend listens on port 5000 and accepts the local sensor uploads.
+- The public gateway binds only to loopback port 5001. Funnel forwards to that gateway, not to the upload server or database.
+- The Vercel application only exposes read access to the dashboard and the allowlisted history/latest endpoints. The private gateway token remains server-side.
+- The main backend runs one Gunicorn worker with four threads because inlet/outlet pairing currently uses process memory and a lock.
+- Samples from the two sides are combined using a 15-second server-receipt freshness window. This is not synchronized sensor acquisition. Exact sensor-to-server latency was not measured.
+- Outlet uploads without a fresh inlet sample receive HTTP 202; accepted records containing inlet data return HTTP 201.
+- Inlet/outlet LCD freshness checks hide expired data. The web dashboard displays receipt timestamps; a dedicated age-based stale-reading indicator is not yet established.
+- The chart shows a five-minute window, offers history browsing and Return to live, and retrieves up to the latest 1,000 stored records. The slider does not expose the entire database.
+- The apparent concentration reduction is (Cin - Cout) / Cin x 100, with validity/zero safeguards. The provisional colour thresholds are red <=15%, yellow >15% to 45%, and green >45%; negative values show outlet above inlet. These colours are not validated bed-saturation thresholds.
+
+Public production URL:
+https://real-time-carbon-dioxide-monitoring.vercel.app/
+
+3. CHECKS AND OBSERVED RESULTS
+
+These are development/integration checks. Unless otherwise stated, they were observed in the chat through commands, screenshots, or user reports, not conducted as a predefined replicated experiment.
+
+ID | Check | Observed result | Evidence/qualification
+S01 | Pi OS update | Complete | apt reported all packages up to date; no packages awaiting upgrade.
+S02 | MariaDB startup | Passed | systemctl is-active mariadb returned active.
+S03 | Application database login | Passed after correction | Connection check printed Database connection successful. Missing DB_USER and a password mismatch were corrected during setup.
+S04 | Inlet -> Pi data | Passed | User reported live inlet values after updating/flashing its server URL.
+S05 | Outlet -> Pi data | Passed | Both sides appeared on the Pi dashboard after updating/flashing outlet firmware.
+S06 | LCD displays both sides | Passed, user-observed | User confirmed both inlet/outlet columns populated. Weight not implemented.
+S07 | Main backend service | Passed | co2-monitor.service was enabled and active; local latest-reading request returned both sensor groups.
+S08 | SSH logout independence | Passed, user-observed | All SSH sessions were closed and the dashboard sample timestamp continued advancing.
+S09 | Pi reboot recovery | Passed, user-observed | After sudo reboot, dashboard updates resumed without manually starting Flask. This was before the public gateway/Funnel setup.
+S10 | Local read gateway authentication | Passed | GET /api/readings/latest without the token on loopback port 5001 returned 401.
+S11 | Local read gateway write blocking | Passed | Empty POST /api/readings on loopback port 5001 returned 405.
+S12 | Funnel gateway authentication | Passed | Unauthenticated HTTPS latest-reading request through Funnel returned 401.
+S13 | Funnel gateway write blocking | Passed | Empty POST /api/readings through Funnel returned 405.
+S14 | Public dashboard anonymous GET | Passed, agent HTTP check | Production root returned 200 and dashboard HTML, without login credentials.
+S15 | Public latest reading | Passed, agent HTTP check | Returned 200 with inlet/outlet sensor fields; mass_g was null. Server receipt timestamp present.
+S16 | Public history | Passed, agent HTTP check | GET /api/readings returned 200 and a list of 1,000 records.
+S17 | Public upload blocking | Passed, agent HTTP check | POST to /api/readings and /api/device-readings returned 405. Invalid empty payloads were used; no sensor record was intentionally inserted.
+S18 | Public update/delete blocking | Passed, agent HTTP check | PUT and DELETE /api/readings returned 405.
+S19 | Public response caching | Checked | Responses tested above included Cache-Control: no-store.
+S20 | External user access | Passed, user-reported | User shared the URL and reported it worked for others. Their networks, browsers, and a controlled cellular-only check were not recorded.
+S21 | Automated access-boundary tests | 8/8 passed locally | python -m unittest discover -s tests -v, covering read-only methods, dashboard without DB access/secret exposure, path allowlist/query handling, missing configuration/upstream failure, gateway token/write controls, HTTPS-origin/redirect controls, and local sensor-upload compatibility. These do not constitute full firmware unit testing.
+
+No formal test repetition count, long-duration reliability rate, acquisition-to-display latency, or measurement accuracy result is established by these checks.
+
+4. NETWORK INCIDENTS AND DIAGNOSTIC OBSERVATIONS
+
+- SSH IPv4 access intermittently timed out. At other times the hostname failed to resolve, or the local dashboard could not be reached.
+- IPv6 SSH restored access several times. Removing Ethernet sometimes preceded successful Wi-Fi SSH access; this is an observation, not proof of cause.
+- SSH was listening on both 0.0.0.0:22 and [::]:22. The Pi's nftables ruleset command showed no rules.
+- Pi-to-router IPv4 ping succeeded. A tcpdump capture later showed a complete IPv4 TCP handshake and SSH protocol exchange with the laptop.
+- At a subsequent check: temperature 46.6 C; get_throttled=0x0; uptime 43 minutes; load averages 0.09, 0.07, 0.02.
+- That snapshot showed no reported undervoltage/throttling flags and established that the Pi had remained running through that interval. It does not exclude all intermittent power, thermal, or network faults.
+- The recurring connectivity problem remains unresolved. Do not describe it as a proven overheating fault or as fixed by Tailscale.
+
+5. LIMITATIONS AND UNFINISHED VALIDATION
+
+- HX711/load-cell mounting, zero/tare, reference-mass calibration, error/repeatability checks, and mass upload/display are unfinished.
+- The full enclosure and final zeolite-bed apparatus require completion and validation.
+- Ambient bench readings and calculated inlet/outlet differences are not adsorption-performance evidence. No zeolite experimental results or adsorption-efficiency/capacity conclusions were established in this session.
+- Firmware has no persistent offline queue: readings missed during local disconnection are not automatically backfilled.
+- Public access requires Pi power, local backend, gateway, Funnel, and Internet connectivity. Vercel stores no sensor-data mirror; a page already open may retain displayed values, while fresh requests fail when the Pi/tunnel is unavailable.
+- Full public deployment reboot recovery, gateway/Funnel restart behavior, device-key expiry management, prolonged operation, and network-migration behavior still need documented tests.
+- No stable local address reservation was configured. Changing the test network can change the Pi address and require ESP32 URL updates.
+- Formal static analysis, documented firmware/backend unit tests beyond the boundary suite, and adviser-requested Graphify work remain pending.
+- Planned manuscript sensor co-location checks, load-cell tests, supply measurements, complete data-transmission comparisons, expert review, and participant evaluation remain to be conducted/documented.
+- The proposed participant target is at least 31 under the current methodology. Do not report this recruitment as completed.
+
+6. MANUSCRIPT REVISION ITEMS
+
+- Replace the proposed Raspberry Pi 4/4 GB specification with the implemented Pi 5/8 GB.
+- Replace the single-ESP32 architecture with the two-board arrangement and actual sensor distribution.
+- Describe actual local acquisition, HTTP/JSON uploads, receipt timestamps, pairing freshness window, backend/frontend calculation location, and response-based inlet retrieval for the LCD. Do not claim strictly simultaneous measurements.
+- Correct the TFT model/controller description only when verified; record the tested display and wiring without assuming the manuscript's proposed ST7735S is the installed controller.
+- Confirm final load-cell capacity and justified precision from calibration and repeatability evidence; do not equate displayed milligrams with validated resolution.
+- Add Gunicorn/systemd and explain automatic startup/restart.
+- Separate the original local deployment from the additional Vercel/Tailscale remote view-only architecture; include the Internet dependency and server-side access boundary.
+- Record the actual Tailscale/Chart.js versions, final power/cooling arrangement, test dates/durations, repeat counts, and any troubleshooting changes before final submission.
+- Preserve the distinction between development checks, formal verification, participant evaluation, and controlled zeolite experiments.
+- Update methods, diagrams, component/software tables, scope/limitations, results, and conclusions to match collected evidence.
+
+7. REPOSITORY AND EVIDENCE HANDLING
+
+Repository:
+https://github.com/edge-intelligence-aiot-lab/Real-Time-Carbon-Dioxide-Monitoring-System
+
+Implementation commits:
+- be23366: live inlet/outlet dashboard, sliding chart, and dual-side TFT integration.
+- 8fdbb7c: public read-only Vercel mode, protected gateway, deployment/service files, and boundary tests.
+
+Related source evidence:
+- tests/test_public_access.py
+- docs/public-deployment.md
+- deploy/co2-monitor.service
+- deploy/co2-read-gateway.service
+- requirements.txt and requirements-pi.txt
+
+The above commands and their observed outputs are documented in the project conversation. Preserve original screenshots, logs, and dated exports for an appendix; this narrative is not a substitute for those raw materials.
+Do not include Wi-Fi passwords, database passwords, PUBLIC_READ_TOKEN, or login/authorization links in the paper, screenshots, repository, or shared evidence.
+Sensor records remain in MariaDB on the Pi; Git does not back them up. A separate database backup/export procedure remains necessary.
