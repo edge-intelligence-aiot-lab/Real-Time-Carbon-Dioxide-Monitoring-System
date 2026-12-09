@@ -1,0 +1,15 @@
+[Unit]
+Description=CO2 database to Google Sheets synchronizer
+Wants=network-online.target
+After=network-online.target mariadb.service
+
+[Service]
+User=co2monitoring
+WorkingDirectory=/home/co2monitoring/Real-Time-Carbon-Dioxide-Monitoring-System
+ExecStart=/home/co2monitoring/Real-Time-Carbon-Dioxide-Monitoring-System/.venv/bin/python sheets_sync.py
+Restart=always
+RestartSec=15
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

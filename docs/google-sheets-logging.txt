@@ -1,0 +1,43 @@
+Google Sheets logging
+====================
+The Pi remains the primary database. sheets_sync.py copies stored records in
+batches of 100 approximately every 20 seconds. Failed requests retry with backoff;
+collection continues independently. Only readings actually saved in MariaDB can
+be recovered. This cannot recover sensor readings lost during network outages.
+
+Setup
+1. Create a Google Sheet and open Extensions > Apps Script. Paste
+   integrations/google-sheets/Code.gs. Run setupLogger and authorize it.
+2. Generate a private random token (at least 32 characters). Store it in the
+   Pi .env as SHEETS_SYNC_TOKEN and Script Properties as SYNC_TOKEN.
+3. Deploy as Web app, execute as owner, access Anyone. The script authenticates
+   upload requests with the token; it does not serve readings through GET.
+4. Save the deployment /exec URL as SHEETS_WEBHOOK_URL in the Pi .env.
+5. Run .venv/bin/python -c "from sheets_sync import *; print(sync_once(settings()))"
+6. Copy deploy/co2-sheets-sync.service into /etc/systemd/system/, then run
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now co2-sheets-sync
+   sudo journalctl -u co2-sheets-sync -n 20 --no-pager
+
+Default SHEETS_START_ID=0 copies ALL saved readings, including bench tests.
+To start from a later record, set SHEETS_START_ID before enabling the service.
+Keep SHEETS_SOURCE_ID stable for this database. Use a new spreadsheet/source
+when resetting database IDs or replacing the database.
+
+Share the Sheet with Viewer access. Keep Raw readings append-only: do not sort,
+delete, insert, or edit its rows/headers. Use another tab for charts and analysis.
+The last persisted record ID is the retry checkpoint. Sorting/deleting raw rows
+can cause missing/duplicate records. A copied Sheet needs separate configuration.
+Google Sheets has finite capacity; this is not an unlimited archival store.
+
+Measurement interpretation
+Times are database receipt times (UTC and UTC+08), not sensor acquisition times.
+Absent values remain blank; zero remains numeric zero. Mass is estimated with
+provisional calibration. Apparent CO2 reduction is (inlet-outlet)/inlet * 100;
+it is not a measurement of adsorption capacity. Weight gain alone is not
+specific to CO2. Calibration changes and test conditions must be recorded in a
+separate experiment log. Historical records do not contain calibration versions.
+
+Secrets belong only in the Pi .env and Apps Script Properties. Never commit them.
+Changing Apps Script code requires updating the deployed Web app version.
+Stop uploads with sudo systemctl stop co2-sheets-sync; database collection stays on.
