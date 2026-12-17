@@ -38,3 +38,14 @@ at startup. Negative/over-range estimates are omitted, so an unloaded platform
 may show no mass until the baseline/tare is corrected. Recalibrate after mounting
 changes and validate multiple reference loads before using weight in results.
 The factor/offset are local ignored sdkconfig values, not portable defaults.
+
+9 December 2026: measured 6 g Pico reference, user reports weighed without attachments
+on a separate scale. Reference instrument resolution/uncertainty not yet recorded.
+Pre-load empty mean 612288.667 counts (n=6 reports), loaded mean 618229.900
+(n=12), post-removal mean 612407.220 (n=10). Each report averages
+20 conversions. Difference between empty means 118.553 counts.
+Configured offset 612407 and factor 970.446667 counts/g using latest
+post-removal mean as zero and loaded mean as 6 g. This replaces the chocolate-based
+demonstration factor locally. A new load/unload check after flashing is pending;
+no independent mass, full-range linearity, accuracy or resolution validated.
+Display labels remain estimated. No automatic tare or zero clamping was added.
