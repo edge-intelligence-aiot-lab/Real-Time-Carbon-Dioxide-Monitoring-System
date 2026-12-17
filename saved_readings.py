@@ -17,11 +17,14 @@ def install_saved_routes(app, connect, columns, format_reading):
         if request.method == 'GET':
             try:
                 before = int(request.args.get('before', '0'))
-                if before < 0: raise ValueError()
+                if not 0 <= before <= 18446744073709551615: raise ValueError()
             except ValueError:
                 return jsonify(error='Invalid page.'), 400
             with closing(connect()) as connection, closing(connection.cursor(dictionary=True)) as cursor:
-                cursor.execute('SELECT id, reading_id, label, note, snapshot_json, saved_at FROM saved_readings WHERE (%s = 0 OR id < %s) ORDER BY id DESC LIMIT 51', (before,before))
+                if before:
+                    cursor.execute('SELECT id, reading_id, label, note, snapshot_json, saved_at FROM saved_readings WHERE id < %s ORDER BY id DESC LIMIT 51', (before,))
+                else:
+                    cursor.execute('SELECT id, reading_id, label, note, snapshot_json, saved_at FROM saved_readings ORDER BY id DESC LIMIT 51')
                 rows = cursor.fetchall()
             page = rows[:50]
             return jsonify(items=[dict(id=r['id'], reading_id=r['reading_id'], label=r['label'], note=r['note'], reading=json.loads(r['snapshot_json']), saved_at=r['saved_at'].replace(tzinfo=timezone.utc).isoformat()) for r in page], next_before=page[-1]['id'] if len(rows)>50 else None)

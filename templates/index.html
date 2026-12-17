@@ -123,6 +123,7 @@
         if (response.status === 401) { location.assign('/login'); return; }
         if (!response.ok) throw Error();
         await response.json();
+        if (window.CO2SavedCache) { window.CO2SavedCache.clear(); window.CO2SavedCache.refresh().catch(() => {}); }
         saveDialog.close();
         saveButton.textContent = 'Saved ✓';
         setTimeout(() => {saveButton.textContent='Save Reading';},2500);

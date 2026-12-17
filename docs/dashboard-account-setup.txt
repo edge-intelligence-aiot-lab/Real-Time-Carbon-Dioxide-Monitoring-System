@@ -52,3 +52,9 @@ not add authentication to the existing local ESP32 ingestion protocol.
 Rollback: restore the previous app and gateway code together. The extra table
 can remain. The previous public version is view-only without a login; consider
 that access change before rolling back.
+
+Saved-list loading: the dashboard preloads the first page in the background.
+A per-login sessionStorage copy in the current browser tab expires after 60
+seconds; Saved Readings refreshes it on opening. Save invalidates it and sign
+out clears it. It is not a public HTTP cache or a replacement for MariaDB.
+The first visit or an expired copy can still wait for the Pi/tunnel connection.

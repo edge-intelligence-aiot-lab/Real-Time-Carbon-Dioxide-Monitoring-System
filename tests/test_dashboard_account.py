@@ -148,4 +148,18 @@ class DashboardAccountTests(unittest.TestCase):
         connection.commit.assert_not_called()
         self.assertEqual(cursor.execute.call_args.args[1],(payload['request_id'],))
 
+    def test_saved_list_uses_bounded_index_pagination(self):
+        self.login()
+        connection=MagicMock();cursor=connection.cursor.return_value
+        cursor.fetchall.return_value=[]
+        with patch('app.mysql.connector.connect',return_value=connection), patch.dict(os.environ,DB_USER='test',DB_PASSWORD='test'):
+            response=self.client.get('/api/saved-readings')
+            self.assertEqual(response.status_code,200)
+            self.assertNotIn('WHERE',cursor.execute.call_args.args[0])
+            response=self.client.get('/api/saved-readings?before=42')
+            self.assertEqual(response.status_code,200)
+            self.assertIn('WHERE id < %s',cursor.execute.call_args.args[0])
+            self.assertEqual(cursor.execute.call_args.args[1],(42,))
+            self.assertEqual(self.client.get('/api/saved-readings?before=99999999999999999999999999').status_code,400)
+
 if __name__=='__main__':unittest.main()

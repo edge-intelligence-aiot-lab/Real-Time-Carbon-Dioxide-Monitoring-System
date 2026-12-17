@@ -12,6 +12,32 @@ function element(tag,text,className){const node=document.createElement(tag);if(t
 function format(value,digits=1){return Number.isFinite(value)?value.toLocaleString(undefined,{maximumFractionDigits:digits}):'—';}
 function render(){const query=search.value.trim().toLocaleLowerCase();const shown=items.filter(item=>((item.label||'')+' '+(item.note||'')).toLocaleLowerCase().includes(query)).sort((a,b)=>sort.value==='oldest'?a.id-b.id:b.id-a.id);const list=document.getElementById('rows');list.replaceChildren();for(const item of shown){const r=item.reading;const reduction=Number.isFinite(r.co2_ppm)&&r.co2_ppm>0&&Number.isFinite(r.outlet_co2_ppm)?(r.co2_ppm-r.outlet_co2_ppm)/r.co2_ppm*100:null;const card=element('details',undefined,'saved-card');const summary=element('summary');const top=element('div',undefined,'log-top');const title=element('div');title.append(element('h2',item.label||'Untitled reading','log-title'),element('p',new Date(r.time).toLocaleString(),'log-date'));top.append(title,element('span','⌄','log-chevron'));const metrics=element('div',undefined,'log-metrics');for(const [label,value,unit] of [['Inlet CO₂',r.co2_ppm,'ppm'],['Outlet CO₂',r.outlet_co2_ppm,'ppm'],['Apparent reduction',reduction,'%'],['Estimated mass',r.mass_g,'g']]){const metric=element('div',label,'log-metric');const strong=element('strong',format(value));strong.append(element('em',unit));metric.append(strong);metrics.append(metric);}summary.append(top,metrics);const detail=element('div',undefined,'log-detail');const dl=element('dl');for(const [label,value] of [['Inlet temperature',format(r.inlet_temperature_c,2)+' °C'],['Outlet temperature',format(r.outlet_temperature_c,2)+' °C'],['Inlet humidity',format(r.inlet_humidity_rh,2)+' %RH'],['Outlet humidity',format(r.outlet_humidity_rh,2)+' %RH'],['Inlet PM2.5',format(r.inlet_particulate_ug_m3)+' µg/m³'],['Outlet PM2.5',format(r.outlet_particulate_ug_m3)+' µg/m³'],['Saved at',new Date(item.saved_at).toLocaleString()],['Reading ID',String(item.reading_id)]]){const group=element('div');group.append(element('dt',label),element('dd',value));dl.append(group);}detail.append(dl);if(item.note){const note=element('p',undefined,'log-note');note.append(element('strong','Research note'),document.createTextNode(item.note));detail.append(note);}card.append(summary,detail);list.append(card);}
 status.textContent=query?shown.length+' of '+items.length+' loaded readings':items.length+' saved reading'+(items.length===1?'':'s')+' loaded';empty.hidden=shown.length>0;if(!shown.length){empty.replaceChildren(element('strong',items.length?'No matching readings':'No saved readings yet'));const hint=element('p',items.length?'Try another trial name or note. Search covers the readings loaded on this page.':'Use Save Reading on the dashboard to capture your first snapshot.');empty.append(hint);}}
-async function load(){if(busy)return;busy=true;more.disabled=true;retry.hidden=true;try{const response=await fetch('/api/saved-readings'+(before?'?before='+before:''),{cache:'no-store'});if(response.status===401){location.assign('/login');return}if(!response.ok)throw Error();const page=await response.json();for(const item of page.items)if(!items.some(old=>old.id===item.id))items.push(item);before=page.next_before;more.hidden=!before;render();}catch{status.textContent='Unable to load readings. Please try again.';retry.hidden=false;}finally{busy=false;more.disabled=false;}}
-search.addEventListener('input',render);sort.addEventListener('change',render);more.addEventListener('click',load);retry.addEventListener('click',load);load();
+let loaded = false;
+async function load(){
+  if(busy)return;
+  busy=true;more.disabled=true;retry.hidden=true;
+  const firstPage = !before;
+  try{
+    let page;
+    if(firstPage && window.CO2SavedCache){page=await window.CO2SavedCache.refresh();}
+    else{
+      const response=await fetch('/api/saved-readings'+(before?'?before='+before:''),{cache:'no-store'});
+      if(response.status===401){location.assign('/login');return;}
+      if(!response.ok)throw Error();
+      page=await response.json();
+    }
+    if(firstPage)items.length=0;
+    for(const item of page.items)if(!items.some(old=>old.id===item.id))items.push(item);
+    before=page.next_before;more.hidden=!before;loaded=true;render();
+  }catch{
+    status.textContent=loaded?'Showing recently loaded readings. Refresh unavailable; retry to check for updates.':'Unable to load readings. Please try again.';
+    retry.hidden=false;
+  }finally{busy=false;more.disabled=false;}
+}
+function start(){
+  const cached=window.CO2SavedCache?.read();
+  if(cached){items.push(...cached.items);loaded=true;render();status.textContent='Showing recently loaded readings · checking for updates…';}
+  load();
+}
+search.addEventListener('input',render);sort.addEventListener('change',render);more.addEventListener('click',load);retry.addEventListener('click',load);document.addEventListener('DOMContentLoaded',start);
 </script></body></html>

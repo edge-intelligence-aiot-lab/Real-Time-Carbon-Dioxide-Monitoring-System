@@ -10,7 +10,7 @@ function node(id){if(!nodes.has(id))nodes.set(id,{listeners:{},value:'',disabled
 const requests=[];
 let succeed=false;
 const context=vm.createContext({
-  document:{getElementById:node,addEventListener(){}},
+  window:{},document:{getElementById:node,addEventListener(){}},
   crypto:{getRandomValues:randomFillSync},isSecureContext:false,
   setTimeout(){},console,
   fetch:async(url,options)=>{requests.push({url,body:JSON.parse(options.body),headers:options.headers});return {ok:succeed,status:succeed?201:503,json:async()=>({id:1})}},
