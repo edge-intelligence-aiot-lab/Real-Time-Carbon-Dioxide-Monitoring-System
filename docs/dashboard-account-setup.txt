@@ -1,0 +1,54 @@
+Dashboard login and saved readings rollout
+=========================================
+This change is NOT ready for automatic deployment until the Pi and Vercel
+settings below are configured. No public registration. One shared CO2Admin
+account and a shared Saved Readings list. ESP32 firmware URLs stay unchanged.
+
+1. On the Pi, install the updated code and existing requirements.
+2. Run the additive database migration (does not delete existing readings):
+   sudo mariadb < deploy/saved-readings.sql
+3. Set the password privately with:
+   .venv/bin/python deploy/setup_dashboard_account.py
+   The script stores only a Werkzeug scrypt hash, a random session key and
+   DASHBOARD_USERNAME=CO2Admin in .env (mode 600).
+4. Restart BOTH services:
+   sudo systemctl restart co2-monitor co2-read-gateway
+5. Configure these private Vercel environment variables for Production and
+   Preview before deploying the new version:
+   DASHBOARD_USERNAME=CO2Admin
+   DASHBOARD_PASSWORD_HASH=<exact private hash from Pi .env>
+   DASHBOARD_SECRET_KEY=<exact private key from Pi .env>
+   Preserve existing PUBLIC_BACKEND_URL and PUBLIC_READ_TOKEN.
+6. Deploy the new Vercel code. Check anonymous / redirects to /login;
+   anonymous GET /api/readings and /api/saved-readings return 401. Sign in;
+   confirm live readings, save a snapshot, refresh Saved Readings and sign out.
+   Confirm sensor uploads and Google Sheets logging still work on the Pi.
+
+Operation
+Sessions expire after eight hours. Vercel cookies are Secure, HttpOnly and
+SameSite=Lax. Local Pi HTTP cookies are HttpOnly/SameSite but cannot be Secure
+without HTTPS; use a trusted local network or HTTPS. Forms and snapshot POSTs
+require a session CSRF token. Sign out clears the browser's session. Changing
+the password hash invalidates existing browser sessions. Protect both .env and
+Vercel environment settings. No password is committed to Git.
+
+The browser's login attempt limit is five attempts per remote address per five
+minutes per process. It is not a distributed rate limiter across Vercel instances;
+use Vercel's firewall/rate controls when stronger enforcement is needed.
+
+Save Reading freezes the displayed record ID when the dialog opens. The Pi
+retrieves that record itself; client-provided sensor values are never trusted.
+Trial name (120 characters) and note (1000) are optional. A unique request ID
+prevents duplicate saves after a lost response. Saved snapshots survive restarts,
+are separate from automatic readings and Sheets, and list 50 per page.
+There is no delete/edit operation or registration route. Missing values stay
+missing and mass remains estimated. Back up MariaDB to protect saved snapshots.
+
+The tunnel gateway now permits authenticated GET history/latest/saved-readings
+and POST saved-readings only. Sensor uploads remain blocked through the tunnel.
+A login on the public website protects that website's API endpoints; it does
+not add authentication to the existing local ESP32 ingestion protocol.
+
+Rollback: restore the previous app and gateway code together. The extra table
+can remain. The previous public version is view-only without a login; consider
+that access change before rolling back.

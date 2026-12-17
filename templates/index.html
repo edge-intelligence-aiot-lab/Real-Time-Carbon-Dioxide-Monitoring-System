@@ -4,86 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Real-Time Carbon Dioxide Monitoring System</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: #eaf2f7;
-      color: #153149;
-      font: 15px system-ui, sans-serif;
-    }
-    main { max-width: 1440px; margin: auto; padding: 24px; }
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 16px;
-      margin-bottom: 18px;
-    }
-    h1 { margin: 0; font-size: clamp(1.35rem, 3vw, 2rem); }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
-    .badge { padding: 8px 12px; border-radius: 8px; background: #dce6ee; }
-    .badge:first-child { background: #d4eee6; color: #155b4d; }
-    .measurements { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-    .panel {
-      min-width: 0;
-      overflow: hidden;
-      border: 1px solid #d5e2eb;
-      border-radius: 12px;
-      background: #fff;
-      box-shadow: 0 3px 10px #193d5410;
-    }
-    h2 {
-      margin: 0;
-      padding: 11px 15px;
-      background: #103952;
-      color: white;
-      font-size: 1rem;
-    }
-    .measurements h2 { text-align: center; }
-    .weight h2 { background: #146982; }
-    .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 10px; }
-    .tile {
-      grid-column: 1 / -1;
-      padding: 7px;
-      border: 1px solid #e0e8ef;
-      border-radius: 8px;
-      background: #f8fafc;
-      text-align: center;
-    }
-    .tile.half { grid-column: auto; }
-    dt { font-weight: 650; font-size: .86rem; }
-    dd {
-      margin: 5px 0 0;
-      padding: 6px;
-      border-radius: 5px;
-      background: #e1e8ef;
-      font-variant-numeric: tabular-nums;
-    }
-    #reduction-card dd { font-size: 1.3rem; font-weight: 700; }
-    #reduction-card[data-state="red"] dd { background: #fee2e2; color: #991b1b; }
-    #reduction-card[data-state="yellow"] dd { background: #fef3c7; color: #854d0e; }
-    #reduction-card[data-state="green"] dd { background: #dcfce7; color: #166534; }
-    .reduction-note { display: block; margin-top: 6px; font-size: .75rem; }
-    dl { margin: 0; }
-    .trend { margin-top: 14px; }
-    .plot { height: clamp(190px, 32vh, 330px); margin: 12px 16px; }
-    .chart-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 16px 0; }
-    .chart-controls button { padding: 8px 12px; border: 1px solid #146982; border-radius: 6px; background: #146982; color: white; cursor: pointer; }
-    .chart-controls button:disabled { opacity: .6; cursor: default; }
-    .chart-controls input { flex: 1; min-width: 130px; accent-color: #146982; }
-    #chart-window { margin: 8px 16px; font-size: .85rem; }
-    #chart-status { margin: 0 16px 12px; }
-    #chart-status:empty { display: none; }
-    @media (max-width: 700px) {
-      main { padding: 14px; }
-      .measurements { grid-template-columns: 1fr; }
-    }
-  </style>
+
   <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
 </head>
 <body>
+  {% include "sidebar.html" %}
+  <div class="workspace">
   {% macro tile(label, unit, half=false, value_id=none) %}
     <div class="tile{% if half %} half{% endif %}">
       <dt>{{ label }}</dt>
@@ -91,17 +17,18 @@
     </div>
   {% endmacro %}
   <main>
-    <header>
-      <h1>Real-Time Carbon Dioxide Monitoring System</h1>
+    <header class="page-heading">
+      <div><p class="eyebrow">Live monitoring</p><h1>Research dashboard</h1><p class="page-description">Compare inlet and outlet conditions, track mass, and capture readings for your trials.</p></div>
       <div class="badges">
-        <span class="badge">Monitoring</span>
-        <span class="badge" id="last-reading" role="status">Last sample —</span>
+        <span class="badge" id="connection-state">Connecting</span>
+        <button class="action" id="save-reading" disabled>Save Reading</button>
+        <span class="badge latest-line" id="last-reading" role="status">Last sample —</span>
       </div>
     </header>
 
     <div class="measurements">
       <section class="panel">
-        <h2>Inlet Measurements</h2>
+        <h2>Inlet Measurements</h2><p class="panel-caption">Before the adsorption bed</p>
         <dl class="tiles">
           {{ tile('CO₂', 'ppm', value_id='inlet-co2') }}
           {{ tile('Temperature', '°C', half=true, value_id='inlet-temperature') }}
@@ -110,7 +37,7 @@
         </dl>
       </section>
       <section class="panel weight">
-        <h2>Weight Sensor</h2>
+        <h2>Bed mass &amp; reduction</h2><p class="panel-caption">Monitor changes across the bed</p>
         <dl class="tiles">
           <div class="tile">
             <dt>Mass (estimated)</dt>
@@ -128,7 +55,7 @@
         </dl>
       </section>
       <section class="panel">
-        <h2>Outlet Measurements</h2>
+        <h2>Outlet Measurements</h2><p class="panel-caption">After the adsorption bed</p>
         <dl class="tiles">
           {{ tile('CO₂', 'ppm', value_id='outlet-co2') }}
           {{ tile('Temperature', '°C', half=true, value_id='outlet-temperature') }}
@@ -139,7 +66,7 @@
     </div>
 
     <section class="panel trend">
-      <h2>Historical Trend Chart</h2>
+      <h2>CO₂ concentration over time</h2><p class="panel-caption">Explore a five-minute window of inlet and outlet readings.</p>
       <div class="chart-controls">
         <label for="chart-history">Earlier readings</label>
         <input id="chart-history" type="range" min="0" max="0" value="0" step="1000" disabled aria-label="Choose the end of the five-minute chart window">
@@ -153,9 +80,48 @@
     </section>
   </main>
 
+  </div>
+  <dialog id="save-dialog" aria-labelledby="save-title">
+    <form id="save-form"><h2 id="save-title">Save Reading</h2><p id="snapshot-time"></p>
+      <label>Trial name or label (optional)<input id="save-label" maxlength="120"></label>
+      <label>Note (optional)<textarea id="save-note" maxlength="1000" rows="3"></textarea></label>
+      <p id="save-feedback" class="feedback" role="status"></p><div class="dialog-actions"><button class="secondary" type="button" id="save-cancel">Cancel</button><button class="action" id="save-submit" type="submit">Save snapshot</button></div>
+    </form>
+  </dialog>
   <script>
+    let latestSnapshot = null;
+    let selectedSnapshot = null;
+    let saveRequestId = null;
+    const saveButton = document.getElementById('save-reading');
+    const saveDialog = document.getElementById('save-dialog');
+    saveButton.addEventListener('click', () => {
+      if (!latestSnapshot) return;
+      selectedSnapshot = {...latestSnapshot};
+      saveRequestId = crypto.randomUUID();
+      document.getElementById('snapshot-time').textContent = 'Sample: ' + new Date(selectedSnapshot.time).toLocaleString();
+      document.getElementById('save-feedback').textContent = '';
+      saveDialog.showModal();
+    });
+    document.getElementById('save-cancel').addEventListener('click', () => saveDialog.close());
+    document.getElementById('save-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const submit = document.getElementById('save-submit');
+      const feedback = document.getElementById('save-feedback');
+      submit.disabled = true;
+      try {
+        const response = await fetch('/api/saved-readings', {method:'POST', headers:{'Content-Type':'application/json','X-CSRF-Token':{{ csrf_token()|tojson }}}, body:JSON.stringify({reading_id:selectedSnapshot.id,request_id:saveRequestId,label:document.getElementById('save-label').value,note:document.getElementById('save-note').value})});
+        if (response.status === 401) { location.assign('/login'); return; }
+        if (!response.ok) throw Error();
+        await response.json();
+        saveDialog.close();
+        saveButton.textContent = 'Saved ✓';
+        setTimeout(() => {saveButton.textContent='Save Reading';},2500);
+      } catch {feedback.textContent='Save could not be confirmed. Retry this snapshot; it will not be duplicated.';}
+      finally {submit.disabled=false;}
+    });
     async function getReadings(url) {
       const response = await fetch(url, { cache: "no-store" });
+      if (response.status === 401) { location.assign("/login"); throw new Error("Sign in required"); }
       if (!response.ok) {
         throw new Error("Readings unavailable");
       }
@@ -196,6 +162,12 @@
       const status = document.getElementById("last-reading");
       try {
         const reading = await getReadings("/api/readings/latest");
+        latestSnapshot = reading;
+        const fresh = Date.now() - Date.parse(reading.time) < 30000;
+        const state = document.getElementById('connection-state');
+        state.textContent = fresh ? 'Live readings' : 'Last saved reading';
+        state.dataset.state = fresh ? 'live' : 'stale';
+        saveButton.disabled = !Number.isSafeInteger(reading.id);
         document.getElementById("inlet-co2").textContent = reading.co2_ppm;
         document.getElementById("outlet-co2").textContent = reading.outlet_co2_ppm ?? "—";
         document.getElementById("inlet-temperature").textContent = reading.inlet_temperature_c ?? "—";
@@ -208,6 +180,10 @@
         updateReduction(reading.co2_ppm, reading.outlet_co2_ppm);
         status.textContent = `Last sample ${new Date(reading.time).toLocaleString()}`;
       } catch {
+        document.getElementById('connection-state').textContent = 'Connection unavailable';
+        document.getElementById('connection-state').dataset.state = 'stale';
+        latestSnapshot = null;
+        saveButton.disabled = true;
         updateReduction(null, null);
         status.textContent = "Latest sample unavailable";
       }

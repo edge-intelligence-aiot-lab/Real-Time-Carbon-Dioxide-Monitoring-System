@@ -19,6 +19,10 @@ app.config["PUBLIC_DASHBOARD_ONLY"] = (
 )
 
 
+from dashboard_auth import install_auth
+install_auth(app)
+
+
 @app.before_request
 def public_access_boundary():
     if app.config["PUBLIC_DASHBOARD_ONLY"]:
@@ -66,6 +70,7 @@ def connect_database():
 
 def format_reading(row):
     return {
+        **({"id": row["id"]} if "id" in row else {}),
         "time": row["recorded_at"].replace(tzinfo=timezone.utc).isoformat(timespec="seconds"),
         **{field: row[field] for field in READING_LIMITS},
     }
@@ -86,7 +91,7 @@ def home():
 def latest_reading():
     with closing(connect_database()) as connection:
         with closing(connection.cursor(dictionary=True)) as cursor:
-            cursor.execute(f"SELECT {READING_COLUMNS}, recorded_at FROM readings ORDER BY id DESC LIMIT 1")
+            cursor.execute(f"SELECT id, {READING_COLUMNS}, recorded_at FROM readings ORDER BY id DESC LIMIT 1")
             row = cursor.fetchone()
     if row is None:
         return jsonify(error="No readings received yet."), 404
@@ -97,7 +102,7 @@ def latest_reading():
 def readings():
     with closing(connect_database()) as connection:
         with closing(connection.cursor(dictionary=True)) as cursor:
-            cursor.execute(f"SELECT {READING_COLUMNS}, recorded_at FROM readings ORDER BY id DESC LIMIT 1000")
+            cursor.execute(f"SELECT id, {READING_COLUMNS}, recorded_at FROM readings ORDER BY id DESC LIMIT 1000")
             rows = cursor.fetchall()
     return jsonify([format_reading(row) for row in reversed(rows)])
 
@@ -192,3 +197,7 @@ def receive_device_reading():
             return jsonify(error=f"{source} is outside its valid range."), 400
         sample[target] = value
     return accept_device_sample(side, sample)
+
+
+from saved_readings import install_saved_routes
+install_saved_routes(app, connect_database, READING_COLUMNS, format_reading)

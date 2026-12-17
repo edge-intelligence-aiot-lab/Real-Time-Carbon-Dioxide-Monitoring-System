@@ -1,0 +1,35 @@
+{% macro icon(name) -%}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{% if name == 'dashboard' %}<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>{% elif name == 'logs' %}<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/>{% elif name == 'logout' %}<path d="M9 4H4v16h5M13 7l5 5-5 5M8 12h12"/>{% else %}<path d="M4 6h16M4 12h16M4 18h16"/>{% endif %}</svg>
+{%- endmacro %}
+<link rel="stylesheet" href="{{ url_for('static',filename='dashboard.css') }}">
+<aside class="sidebar" id="main-sidebar" aria-label="Main navigation">
+<button type="button" class="sidebar-close" id="sidebar-close" aria-label="Close sidebar">×</button>
+<div class="brand"><span class="brand-mark">C₂</span><div><strong>CO₂ Monitoring</strong><small>Research workspace</small></div></div>
+<p class="nav-label">WORKSPACE</p><nav>
+<a class="nav-link" href="/" {% if request.path == '/' %}aria-current="page"{% endif %}>{{ icon('dashboard') }}Dashboard</a>
+<a class="nav-link" href="/saved-readings" {% if request.path == '/saved-readings' %}aria-current="page"{% endif %}>{{ icon('logs') }}Saved Readings</a>
+</nav><div class="sidebar-footer"><div class="account"><span class="avatar">CA</span><div><strong>CO2Admin</strong><small>Shared research account</small></div></div>
+<form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="sign-out" type="submit">{{ icon('logout') }}Sign Out</button></form></div>
+</aside>
+<button class="nav-scrim" id="nav-scrim" aria-label="Close navigation" tabindex="-1"></button>
+<script>
+(() => {
+ const sidebar=document.getElementById('main-sidebar');
+ const narrow=window.matchMedia('(max-width:850px)');
+ let hidden=false;try{hidden=localStorage.getItem('co2-sidebar-hidden')==='yes';}catch{}
+ document.body.classList.toggle('sidebar-hidden',hidden);
+ document.addEventListener('DOMContentLoaded',()=>{
+ const workspace=document.querySelector('.workspace');
+ const toolbar=document.createElement('div');toolbar.className='shell-bar';
+ toolbar.innerHTML='<button type="button" class="menu-toggle" id="menu-toggle" aria-controls="main-sidebar" aria-label="Hide sidebar"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><span class="shell-title">Workspace <span aria-hidden="true">/</span> <strong>{{ "Saved Readings" if request.path == "/saved-readings" else "Dashboard" }}</strong></span><div class="shell-account"><span>CO2Admin</span><span class="avatar">CA</span></div>';
+ workspace.prepend(toolbar);const toggle=document.getElementById('menu-toggle');
+ function sync(){const visible=narrow.matches?document.body.classList.contains('mobile-nav-open'):!hidden;sidebar.inert=!visible;sidebar.setAttribute('aria-hidden',String(!visible));toggle.setAttribute('aria-expanded',String(visible));toggle.setAttribute('aria-label',visible?'Hide sidebar':'Show sidebar');workspace.querySelector('main').inert=narrow.matches&&visible;}
+ function close(){document.body.classList.remove('mobile-nav-open');sync();toggle.focus();}
+ toggle.addEventListener('click',()=>{if(narrow.matches){document.body.classList.toggle('mobile-nav-open');}else{hidden=!hidden;document.body.classList.toggle('sidebar-hidden',hidden);try{localStorage.setItem('co2-sidebar-hidden',hidden?'yes':'no');}catch{}}sync();if(narrow.matches&&document.body.classList.contains('mobile-nav-open'))sidebar.querySelector('a').focus();});
+ document.getElementById('nav-scrim').addEventListener('click',close);
+ document.getElementById('sidebar-close').addEventListener('click',close);
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('mobile-nav-open'))close();if(event.key==='Tab'&&narrow.matches&&document.body.classList.contains('mobile-nav-open')){const controls=[...sidebar.querySelectorAll('a,button')];if(event.shiftKey&&document.activeElement===controls[0]){event.preventDefault();controls.at(-1).focus();}else if(!event.shiftKey&&document.activeElement===controls.at(-1)){event.preventDefault();controls[0].focus();}}});
+ narrow.addEventListener('change',()=>{document.body.classList.remove('mobile-nav-open');sync();});sync();
+ });
+})();
+</script>

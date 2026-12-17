@@ -1,5 +1,7 @@
 import os
 import unittest
+import hashlib
+from werkzeug.security import generate_password_hash
 from unittest.mock import patch
 import app as backend
 from public_access import create_gateway, fetch_readings, NoRedirects
@@ -7,11 +9,15 @@ from public_access import create_gateway, fetch_readings, NoRedirects
 
 class PublicBoundaryTests(unittest.TestCase):
     def setUp(self):
-        self.mode = patch.dict(backend.app.config, PUBLIC_DASHBOARD_ONLY=True)
+        self.mode = patch.dict(backend.app.config, PUBLIC_DASHBOARD_ONLY=True, SECRET_KEY="x"*40)
         self.mode.start()
-        self.env = patch.dict(os.environ, PUBLIC_READ_TOKEN="test-only-token", PUBLIC_BACKEND_URL="https://example.ts.net")
+        self.env = patch.dict(os.environ, PUBLIC_READ_TOKEN="test-only-token", PUBLIC_BACKEND_URL="https://example.ts.net", DASHBOARD_PASSWORD_HASH=generate_password_hash("test-only"))
         self.env.start()
         self.client = backend.app.test_client()
+        with self.client.session_transaction() as session:
+            session["authenticated"] = True
+            session["credential_version"] = hashlib.sha256(os.environ["DASHBOARD_PASSWORD_HASH"].encode()).hexdigest()
+            session["csrf"] = "test-csrf"
         self.db = patch.object(backend, "connect_database", side_effect=AssertionError("Public app must not use database"))
         self.db.start()
 
@@ -23,7 +29,7 @@ class PublicBoundaryTests(unittest.TestCase):
     def test_uploads_and_other_mutating_methods_blocked(self):
         for path in ("/", "/api/readings", "/api/device-readings", "/api/readings/latest"):
             for method in ("POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
-                self.assertEqual(self.client.open(path, method=method, json={"co2_ppm":800}).status_code, 405)
+                self.assertEqual(self.client.open(path, method=method, json={"co2_ppm":800}, headers={"X-CSRF-Token":"test-csrf"}).status_code, 405)
 
     def test_dashboard_renders_without_database_or_secret(self):
         r = self.client.get("/")
@@ -53,7 +59,7 @@ class PublicBoundaryTests(unittest.TestCase):
             self.assertEqual(c.post("/api/readings",headers={"Authorization":"Bearer test-only-token"}).status_code,405)
             self.assertEqual(c.get("/api/device-readings",headers={"Authorization":"Bearer test-only-token"}).status_code,404)
             self.assertEqual(c.get("/api/readings/latest",headers={"Authorization":"Bearer test-only-token"}).status_code,200)
-            fetch.assert_called_once_with("http://127.0.0.1:5000","/api/readings/latest",local=True)
+            fetch.assert_called_once_with("http://127.0.0.1:5000","/api/readings/latest",local=True,token="test-only-token")
 
     def test_gateway_missing_secret_fails_closed(self):
         with patch.dict(os.environ,PUBLIC_READ_TOKEN=""):
