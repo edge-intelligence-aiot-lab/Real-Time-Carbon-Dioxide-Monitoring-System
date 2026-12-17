@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Real-Time Carbon Dioxide Monitoring System</title>
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+  <script src="{{ url_for('static', filename='vendor/chart-4.6.3.umd.min.js') }}" defer></script>
 </head>
 <body>
   {% include "sidebar.html" %}
@@ -290,7 +290,7 @@
         chartStatus.textContent = "";
       } catch (error) {
         console.error("CO₂ chart rendering failed", error);
-        chartStatus.textContent = "Chart display unavailable. Refresh the page; if this continues, check that the chart library loaded.";
+        chartStatus.textContent = "Chart display unavailable. Refresh the page to reload the local chart library.";
       }
     }
 

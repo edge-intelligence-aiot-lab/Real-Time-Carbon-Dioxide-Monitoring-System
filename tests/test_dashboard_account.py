@@ -119,4 +119,15 @@ class DashboardAccountTests(unittest.TestCase):
             self.assertIn(b'.sidebar-hidden',response.data)
             response.close()
 
+    def test_chart_script_is_served_locally(self):
+        self.login()
+        html=self.client.get('/').data
+        self.assertIn(b'/static/vendor/chart-4.6.3.umd.min.js',html)
+        self.assertNotIn(b'cdn.jsdelivr.net',html)
+        with patch.dict(backend.app.config,PUBLIC_DASHBOARD_ONLY=True):
+            response=self.client.get('/static/vendor/chart-4.6.3.umd.min.js')
+            self.assertEqual(response.status_code,200)
+            self.assertGreater(len(response.data),100000)
+            response.close()
+
 if __name__=='__main__':unittest.main()
