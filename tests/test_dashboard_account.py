@@ -64,6 +64,7 @@ class DashboardAccountTests(unittest.TestCase):
         self.assertEqual(result.status_code,201)
         insert=cursor.execute.call_args_list[-1].args
         self.assertIn('INSERT INTO saved_readings',insert[0])
+        self.assertNotIn('UPDATE',insert[0])
         self.assertIn('800',insert[1][4])
         connection.commit.assert_called_once()
     def test_gateway_rejects_unauthenticated_save_and_sensor_upload(self):
@@ -129,5 +130,22 @@ class DashboardAccountTests(unittest.TestCase):
             self.assertEqual(response.status_code,200)
             self.assertGreater(len(response.data),100000)
             response.close()
+
+    def test_concurrent_retry_returns_snapshot_without_update_permission(self):
+        from mysql.connector import IntegrityError
+        self.login()
+        with self.client.session_transaction() as session:token=session['csrf']
+        connection=MagicMock();cursor=connection.cursor.return_value
+        row=dict(id=4,recorded_at=datetime(2026,12,17),**{k:None for k in backend.READING_LIMITS});row['co2_ppm']=800
+        cursor.fetchone.side_effect=[None,row,{'id':19}]
+        cursor.execute.side_effect=[None,None,IntegrityError('Duplicate request identifier',errno=1062),None]
+        payload={'reading_id':4,'request_id':'12345678-1234-4234-8234-123456789012'}
+        with patch('app.mysql.connector.connect',return_value=connection), patch.dict(os.environ,DB_USER='test',DB_PASSWORD='test'):
+            response=self.client.post('/api/saved-readings',json=payload,headers={'X-CSRF-Token':token})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json['id'],19)
+        connection.rollback.assert_called_once()
+        connection.commit.assert_not_called()
+        self.assertEqual(cursor.execute.call_args.args[1],(payload['request_id'],))
 
 if __name__=='__main__':unittest.main()
